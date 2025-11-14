@@ -60,7 +60,7 @@ async function handleWebSocket(request: Request, env: Env): Promise<Response> {
   });
 }
 
-function acceptWebSocket(ws: WebSocket, request: Request, env: Env) {
+function acceptWebSocket(ws: WebSocket, request: Request, env: Env): void {
   let sessionId = `session_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
   let taskState: TaskState | null = null;
 

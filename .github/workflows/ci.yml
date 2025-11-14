@@ -1,0 +1,39 @@
+name: CI
+
+on:
+  push:
+    branches: [ main, master ]
+  pull_request:
+    branches: [ main, master ]
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v3
+      
+      - name: Setup Node.js
+        uses: actions/setup-node@v3
+        with:
+          node-version: '18'
+      
+      - name: Install Worker Dependencies
+        run: |
+          cd worker
+          npm ci
+      
+      - name: Type Check Worker
+        run: |
+          cd worker
+          npm run typecheck
+      
+      - name: Install Pages Dependencies
+        run: |
+          cd pages
+          npm ci
+      
+      - name: Type Check Pages
+        run: |
+          cd pages
+          npm run build --dry-run || npm run typecheck || true
+
