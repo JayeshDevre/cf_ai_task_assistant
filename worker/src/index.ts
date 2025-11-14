@@ -1,0 +1,311 @@
+import { Ai } from '@cloudflare/ai';
+import { TaskState } from './durable-objects/TaskState';
+import { generateAIResponse, parseTaskFromText } from './ai-handler';
+import type { WebSocketMessage, ChatMessage } from './types';
+
+export interface Env {
+  AI: Ai;
+  TASK_STATE: DurableObjectNamespace<TaskState>;
+}
+
+export default {
+  async fetch(request: Request, env: Env): Promise<Response> {
+    const url = new URL(request.url);
+
+    // Handle WebSocket upgrade
+    if (request.headers.get('Upgrade') === 'websocket') {
+      return handleWebSocket(request, env);
+    }
+
+    // Handle CORS preflight
+    if (request.method === 'OPTIONS') {
+      return new Response(null, {
+        headers: {
+          'Access-Control-Allow-Origin': '*',
+          'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+          'Access-Control-Allow-Headers': 'Content-Type',
+        },
+      });
+    }
+
+    // Health check
+    if (url.pathname === '/health') {
+      return new Response(JSON.stringify({ status: 'ok' }), {
+        headers: { 'Content-Type': 'application/json' },
+      });
+    }
+
+    // API routes
+    if (url.pathname.startsWith('/api/')) {
+      return handleAPI(request, env, url);
+    }
+
+    return new Response('Not Found', { status: 404 });
+  },
+};
+
+async function handleWebSocket(request: Request, env: Env): Promise<Response> {
+  const pair = new WebSocketPair();
+  const [client, server] = Object.values(pair);
+
+  // Accept the WebSocket connection
+  acceptWebSocket(server, request, env);
+
+  return new Response(null, {
+    status: 101,
+    webSocket: client,
+    headers: {
+      'Access-Control-Allow-Origin': '*',
+    },
+  });
+}
+
+function acceptWebSocket(ws: WebSocket, request: Request, env: Env) {
+  let sessionId = `session_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
+  let taskState: TaskState | null = null;
+
+  ws.addEventListener('message', async (event) => {
+    try {
+      const message: WebSocketMessage = JSON.parse(event.data as string);
+
+      // Get or create Durable Object for this session
+      if (!taskState) {
+        const id = env.TASK_STATE.idFromName(sessionId);
+        taskState = env.TASK_STATE.get(id);
+        
+        // Initialize session
+        await taskState.fetch(new Request('http://localhost/init', {
+          method: 'POST',
+          body: JSON.stringify({ sessionId }),
+        }));
+      }
+
+      // Handle different message types
+      switch (message.type) {
+        case 'chat':
+        case 'voice':
+          await handleChatMessage(ws, message, env, taskState);
+          break;
+
+        case 'create_task':
+          if (message.content) {
+            const task = await parseTaskFromText(
+              env.AI,
+              message.content,
+              await getMessages(taskState)
+            );
+            
+            if (task) {
+              await taskState.fetch(new Request('http://localhost/task', {
+                method: 'POST',
+                body: JSON.stringify({ task }),
+              }));
+
+              // Add AI response about task creation
+              const aiResponse = await generateAIResponse(
+                env.AI,
+                `I've created a task: ${task.title}. Confirm or provide feedback.`,
+                await getMessages(taskState)
+              );
+
+              await addAIMessage(taskState, aiResponse);
+
+              ws.send(JSON.stringify({
+                type: 'task_created',
+                task,
+              }));
+
+              ws.send(JSON.stringify({
+                type: 'ai_response',
+                content: aiResponse,
+              }));
+            } else {
+              const clarification = await generateAIResponse(
+                env.AI,
+                `The user wants to create a task but the description is unclear. Ask for clarification: "${message.content}"`,
+                await getMessages(taskState)
+              );
+
+              await addAIMessage(taskState, clarification);
+
+              ws.send(JSON.stringify({
+                type: 'ai_response',
+                content: clarification,
+              }));
+            }
+          }
+          break;
+
+        case 'list_tasks':
+          const tasks = await getTasks(taskState);
+          ws.send(JSON.stringify({
+            type: 'tasks_list',
+            tasks,
+          }));
+          break;
+
+        case 'update_task':
+          if (message.task) {
+            await taskState.fetch(new Request('http://localhost/task/update', {
+              method: 'POST',
+              body: JSON.stringify({
+                taskId: message.task.id,
+                updates: message.task,
+              }),
+            }));
+          }
+          break;
+      }
+    } catch (error) {
+      console.error('WebSocket handler error:', error);
+      ws.send(JSON.stringify({
+        type: 'error',
+        error: error instanceof Error ? error.message : 'Unknown error',
+      }));
+    }
+  });
+
+  ws.addEventListener('close', () => {
+    console.log('WebSocket closed for session:', sessionId);
+  });
+
+  // Send welcome message
+  ws.send(JSON.stringify({
+    type: 'ai_response',
+    content: 'Hello! I\'m your task automation assistant. I can help you create and manage workflows. Try saying "Create a task to prepare for a meeting" or ask me anything!',
+  }));
+}
+
+async function handleChatMessage(
+  ws: WebSocket,
+  message: WebSocketMessage,
+  env: Env,
+  taskState: TaskState
+) {
+  if (!message.content) return;
+
+  // Add user message to state
+  await taskState.fetch(new Request('http://localhost/message', {
+    method: 'POST',
+    body: JSON.stringify({ content: message.content }),
+  }));
+
+  // Check if user wants to create a task
+  const taskKeywords = ['create', 'make', 'add', 'new task', 'task to', 'help me'];
+  const wantsTask = taskKeywords.some(keyword => 
+    message.content.toLowerCase().includes(keyword)
+  );
+
+  if (wantsTask) {
+    // Try to parse as task
+    const task = await parseTaskFromText(
+      env.AI,
+      message.content,
+      await getMessages(taskState)
+    );
+
+    if (task) {
+      await taskState.fetch(new Request('http://localhost/task', {
+        method: 'POST',
+        body: JSON.stringify({ task }),
+      }));
+
+      const response = await generateAIResponse(
+        env.AI,
+        `I've created the task "${task.title}" with ${task.steps.length} steps. Would you like me to explain any step or modify the task?`,
+        await getMessages(taskState)
+      );
+
+      await addAIMessage(taskState, response);
+
+      ws.send(JSON.stringify({
+        type: 'task_created',
+        task,
+      }));
+
+      ws.send(JSON.stringify({
+        type: 'ai_response',
+        content: response,
+      }));
+    } else {
+      // Regular AI response
+      const response = await generateAIResponse(
+        env.AI,
+        message.content,
+        await getMessages(taskState)
+      );
+
+      await addAIMessage(taskState, response);
+
+      ws.send(JSON.stringify({
+        type: 'ai_response',
+        content: response,
+      }));
+    }
+  } else {
+    // Regular conversation
+    const response = await generateAIResponse(
+      env.AI,
+      message.content,
+      await getMessages(taskState)
+    );
+
+    await addAIMessage(taskState, response);
+
+    ws.send(JSON.stringify({
+      type: 'ai_response',
+      content: response,
+    }));
+  }
+}
+
+async function handleAPI(request: Request, env: Env, url: URL): Promise<Response> {
+  const sessionId = url.searchParams.get('sessionId') || `session_${Date.now()}`;
+  const id = env.TASK_STATE.idFromName(sessionId);
+  const taskState = env.TASK_STATE.get(id);
+
+  if (url.pathname === '/api/tasks') {
+    const tasks = await getTasks(taskState);
+    return new Response(JSON.stringify({ tasks }), {
+      headers: {
+        'Content-Type': 'application/json',
+        'Access-Control-Allow-Origin': '*',
+      },
+    });
+  }
+
+  if (url.pathname === '/api/messages') {
+    const messages = await getMessages(taskState);
+    return new Response(JSON.stringify({ messages }), {
+      headers: {
+        'Content-Type': 'application/json',
+        'Access-Control-Allow-Origin': '*',
+      },
+    });
+  }
+
+  return new Response('Not Found', { status: 404 });
+}
+
+// Helper functions
+async function getMessages(taskState: TaskState): Promise<ChatMessage[]> {
+  const response = await taskState.fetch(new Request('http://localhost/state'));
+  const state = await response.json();
+  return state.messages || [];
+}
+
+async function getTasks(taskState: TaskState) {
+  const response = await taskState.fetch(new Request('http://localhost/tasks', {
+    method: 'POST',
+  }));
+  const data = await response.json();
+  return data.tasks || [];
+}
+
+async function addAIMessage(taskState: TaskState, content: string) {
+  await taskState.fetch(new Request('http://localhost/ai-response', {
+    method: 'POST',
+    body: JSON.stringify({ content }),
+  }));
+}
+

@@ -1,0 +1,29 @@
+{
+  "name": "cf_ai_task_assistant-worker",
+  "version": "1.0.0",
+  "description": "Cloudflare Worker for AI Task Assistant",
+  "main": "src/index.ts",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "typecheck": "tsc --noEmit"
+  },
+  "keywords": [
+    "cloudflare",
+    "workers",
+    "ai",
+    "llm"
+  ],
+  "author": "Jayesh Devre",
+  "license": "MIT",
+  "devDependencies": {
+    "@cloudflare/workers-types": "^4.20241127.0",
+    "@types/node": "^20.11.0",
+    "typescript": "^5.3.3",
+    "wrangler": "^3.58.0"
+  },
+  "dependencies": {
+    "@cloudflare/ai": "^1.0.19"
+  }
+}
+
