@@ -4,7 +4,7 @@ import { VoiceInput } from './components/VoiceInput';
 import { TaskList } from './components/TaskList';
 
 // Get Worker URL from environment or use default
-const WORKER_URL = import.meta.env.VITE_WORKER_URL || 'ws://localhost:8787';
+const WORKER_URL = (import.meta.env as any).VITE_WORKER_URL || 'ws://localhost:8787';
 
 class App {
   private ws: WebSocket | null = null;

@@ -54,7 +54,7 @@ export async function generateAIResponse(
     ];
 
     // Use Llama 3.3 - fallback to 8B if 70B is not available
-    const model = '@cf/meta/llama-3.1-8b-instruct';
+    const model = '@cf/meta/llama-3.1-8b-instruct' as any;
     
     const response = await ai.run(model, {
       messages: messages as any,
@@ -117,7 +117,7 @@ User request: ${userMessage}`;
       { role: 'user', content: taskPrompt },
     ];
 
-    const model = '@cf/meta/llama-3.1-8b-instruct';
+    const model = '@cf/meta/llama-3.1-8b-instruct' as any;
     const response = await ai.run(model, {
       messages: messages as any,
       max_tokens: 512,
@@ -196,7 +196,7 @@ User question: ${question}
 
 Provide a helpful response about the tasks or help with task management.`;
 
-  const response = await ai.run('@cf/meta/llama-3.1-8b-instruct', {
+  const response = await ai.run('@cf/meta/llama-3.1-8b-instruct' as any, {
     messages: [{ role: 'user', content: prompt }] as any,
     max_tokens: 512,
     temperature: 0.7,

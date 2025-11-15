@@ -29,7 +29,7 @@ export class TaskState {
     }
 
     if (request.method === 'POST') {
-      const body = await request.json();
+      const body = await request.json() as any;
 
       if (path === '/init') {
         this.state.sessionId = body.sessionId || `session_${Date.now()}`;
@@ -88,7 +88,7 @@ export class TaskState {
       }
 
       if (path === '/task/update') {
-        const { taskId, updates } = body;
+        const { taskId, updates } = body as { taskId: string; updates: Partial<Task> };
         const taskIndex = this.state.tasks.findIndex(t => t.id === taskId);
         if (taskIndex !== -1) {
           this.state.tasks[taskIndex] = {

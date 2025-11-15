@@ -5,7 +5,7 @@ import type { WebSocketMessage, ChatMessage } from './types';
 
 export interface Env {
   AI: Ai;
-  TASK_STATE: DurableObjectNamespace<TaskState>;
+  TASK_STATE: DurableObjectNamespace;
 }
 
 export default {
@@ -62,19 +62,19 @@ async function handleWebSocket(request: Request, env: Env): Promise<Response> {
 
 function acceptWebSocket(ws: WebSocket, request: Request, env: Env): void {
   let sessionId = `session_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
-  let taskState: TaskState | null = null;
+  let taskStateStub: DurableObjectStub | null = null;
 
   ws.addEventListener('message', async (event) => {
     try {
       const message: WebSocketMessage = JSON.parse(event.data as string);
 
       // Get or create Durable Object for this session
-      if (!taskState) {
+      if (!taskStateStub) {
         const id = env.TASK_STATE.idFromName(sessionId);
-        taskState = env.TASK_STATE.get(id);
+        taskStateStub = env.TASK_STATE.get(id);
         
         // Initialize session
-        await taskState.fetch(new Request('http://localhost/init', {
+        await taskStateStub.fetch(new Request('http://localhost/init', {
           method: 'POST',
           body: JSON.stringify({ sessionId }),
         }));
@@ -84,7 +84,7 @@ function acceptWebSocket(ws: WebSocket, request: Request, env: Env): void {
       switch (message.type) {
         case 'chat':
         case 'voice':
-          await handleChatMessage(ws, message, env, taskState);
+          await handleChatMessage(ws, message, env, taskStateStub);
           break;
 
         case 'create_task':
@@ -92,11 +92,11 @@ function acceptWebSocket(ws: WebSocket, request: Request, env: Env): void {
             const task = await parseTaskFromText(
               env.AI,
               message.content,
-              await getMessages(taskState)
+              await getMessages(taskStateStub)
             );
             
             if (task) {
-              await taskState.fetch(new Request('http://localhost/task', {
+              await taskStateStub.fetch(new Request('http://localhost/task', {
                 method: 'POST',
                 body: JSON.stringify({ task }),
               }));
@@ -105,10 +105,10 @@ function acceptWebSocket(ws: WebSocket, request: Request, env: Env): void {
               const aiResponse = await generateAIResponse(
                 env.AI,
                 `I've created a task: ${task.title}. Confirm or provide feedback.`,
-                await getMessages(taskState)
+                await getMessages(taskStateStub)
               );
 
-              await addAIMessage(taskState, aiResponse);
+              await addAIMessage(taskStateStub, aiResponse);
 
               ws.send(JSON.stringify({
                 type: 'task_created',
@@ -123,10 +123,10 @@ function acceptWebSocket(ws: WebSocket, request: Request, env: Env): void {
               const clarification = await generateAIResponse(
                 env.AI,
                 `The user wants to create a task but the description is unclear. Ask for clarification: "${message.content}"`,
-                await getMessages(taskState)
+                await getMessages(taskStateStub)
               );
 
-              await addAIMessage(taskState, clarification);
+              await addAIMessage(taskStateStub, clarification);
 
               ws.send(JSON.stringify({
                 type: 'ai_response',
@@ -137,7 +137,7 @@ function acceptWebSocket(ws: WebSocket, request: Request, env: Env): void {
           break;
 
         case 'list_tasks':
-          const tasks = await getTasks(taskState);
+          const tasks = await getTasks(taskStateStub);
           ws.send(JSON.stringify({
             type: 'tasks_list',
             tasks,
@@ -146,7 +146,7 @@ function acceptWebSocket(ws: WebSocket, request: Request, env: Env): void {
 
         case 'update_task':
           if (message.task) {
-            await taskState.fetch(new Request('http://localhost/task/update', {
+            await taskStateStub.fetch(new Request('http://localhost/task/update', {
               method: 'POST',
               body: JSON.stringify({
                 taskId: message.task.id,
@@ -180,12 +180,12 @@ async function handleChatMessage(
   ws: WebSocket,
   message: WebSocketMessage,
   env: Env,
-  taskState: TaskState
+  taskStateStub: DurableObjectStub
 ) {
   if (!message.content) return;
 
   // Add user message to state
-  await taskState.fetch(new Request('http://localhost/message', {
+  await taskStateStub.fetch(new Request('http://localhost/message', {
     method: 'POST',
     body: JSON.stringify({ content: message.content }),
   }));
@@ -193,19 +193,19 @@ async function handleChatMessage(
   // Check if user wants to create a task
   const taskKeywords = ['create', 'make', 'add', 'new task', 'task to', 'help me'];
   const wantsTask = taskKeywords.some(keyword => 
-    message.content.toLowerCase().includes(keyword)
+    message.content!.toLowerCase().includes(keyword)
   );
 
   if (wantsTask) {
     // Try to parse as task
     const task = await parseTaskFromText(
       env.AI,
-      message.content,
-      await getMessages(taskState)
+      message.content!,
+      await getMessages(taskStateStub)
     );
 
     if (task) {
-      await taskState.fetch(new Request('http://localhost/task', {
+      await taskStateStub.fetch(new Request('http://localhost/task', {
         method: 'POST',
         body: JSON.stringify({ task }),
       }));
@@ -213,10 +213,10 @@ async function handleChatMessage(
       const response = await generateAIResponse(
         env.AI,
         `I've created the task "${task.title}" with ${task.steps.length} steps. Would you like me to explain any step or modify the task?`,
-        await getMessages(taskState)
+        await getMessages(taskStateStub)
       );
 
-      await addAIMessage(taskState, response);
+      await addAIMessage(taskStateStub, response);
 
       ws.send(JSON.stringify({
         type: 'task_created',
@@ -231,11 +231,11 @@ async function handleChatMessage(
       // Regular AI response
       const response = await generateAIResponse(
         env.AI,
-        message.content,
-        await getMessages(taskState)
+        message.content!,
+        await getMessages(taskStateStub)
       );
 
-      await addAIMessage(taskState, response);
+      await addAIMessage(taskStateStub, response);
 
       ws.send(JSON.stringify({
         type: 'ai_response',
@@ -246,11 +246,11 @@ async function handleChatMessage(
     // Regular conversation
     const response = await generateAIResponse(
       env.AI,
-      message.content,
-      await getMessages(taskState)
+      message.content!,
+      await getMessages(taskStateStub)
     );
 
-    await addAIMessage(taskState, response);
+    await addAIMessage(taskStateStub, response);
 
     ws.send(JSON.stringify({
       type: 'ai_response',
@@ -262,10 +262,10 @@ async function handleChatMessage(
 async function handleAPI(request: Request, env: Env, url: URL): Promise<Response> {
   const sessionId = url.searchParams.get('sessionId') || `session_${Date.now()}`;
   const id = env.TASK_STATE.idFromName(sessionId);
-  const taskState = env.TASK_STATE.get(id);
+  const taskStateStub = env.TASK_STATE.get(id);
 
   if (url.pathname === '/api/tasks') {
-    const tasks = await getTasks(taskState);
+    const tasks = await getTasks(taskStateStub);
     return new Response(JSON.stringify({ tasks }), {
       headers: {
         'Content-Type': 'application/json',
@@ -275,7 +275,7 @@ async function handleAPI(request: Request, env: Env, url: URL): Promise<Response
   }
 
   if (url.pathname === '/api/messages') {
-    const messages = await getMessages(taskState);
+    const messages = await getMessages(taskStateStub);
     return new Response(JSON.stringify({ messages }), {
       headers: {
         'Content-Type': 'application/json',
@@ -288,22 +288,22 @@ async function handleAPI(request: Request, env: Env, url: URL): Promise<Response
 }
 
 // Helper functions
-async function getMessages(taskState: TaskState): Promise<ChatMessage[]> {
-  const response = await taskState.fetch(new Request('http://localhost/state'));
-  const state = await response.json();
+async function getMessages(taskStateStub: DurableObjectStub): Promise<ChatMessage[]> {
+  const response = await taskStateStub.fetch(new Request('http://localhost/state'));
+  const state = await response.json() as any;
   return state.messages || [];
 }
 
-async function getTasks(taskState: TaskState) {
-  const response = await taskState.fetch(new Request('http://localhost/tasks', {
+async function getTasks(taskStateStub: DurableObjectStub) {
+  const response = await taskStateStub.fetch(new Request('http://localhost/tasks', {
     method: 'POST',
   }));
-  const data = await response.json();
+  const data = await response.json() as any;
   return data.tasks || [];
 }
 
-async function addAIMessage(taskState: TaskState, content: string) {
-  await taskState.fetch(new Request('http://localhost/ai-response', {
+async function addAIMessage(taskStateStub: DurableObjectStub, content: string) {
+  await taskStateStub.fetch(new Request('http://localhost/ai-response', {
     method: 'POST',
     body: JSON.stringify({ content }),
   }));

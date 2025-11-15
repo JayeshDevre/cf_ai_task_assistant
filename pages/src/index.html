@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>AI Task Assistant - Cloudflare</title>
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <div id="app">
+    <header>
+      <h1>🤖 AI Task Automation Assistant</h1>
+      <p>Create and manage workflows with natural language</p>
+    </header>
+    
+    <main>
+      <div class="container">
+        <div class="sidebar">
+          <div id="task-list-container"></div>
+        </div>
+        
+        <div class="chat-container">
+          <div id="messages-container" class="messages"></div>
+          
+          <div class="input-container">
+            <div class="input-controls">
+              <button id="voice-btn" class="voice-btn" title="Voice Input">
+                🎤
+              </button>
+              <input 
+                type="text" 
+                id="message-input" 
+                placeholder="Type your message or task description..."
+                autocomplete="off"
+              />
+              <button id="send-btn" class="send-btn">Send</button>
+            </div>
+            <div id="voice-status" class="voice-status"></div>
+          </div>
+        </div>
+      </div>
+    </main>
+  </div>
+  
+  <script type="module" src="/app.ts"></script>
+</body>
+</html>
+
