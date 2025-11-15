@@ -116,3 +116,4 @@ Based on the code, the most likely issue is:
 - **AI binding not available in local mode** without deployment
 - **Solution**: Deploy once, then local dev should work
 
+
