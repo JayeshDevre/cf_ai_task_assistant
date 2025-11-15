@@ -1,4 +1,3 @@
-import { Ai } from '@cloudflare/ai';
 import type { ChatMessage, Task, TaskStep } from './types';
 
 export interface AIResponse {
@@ -38,7 +37,7 @@ If the user's request is unclear or incomplete, ask specific clarifying question
  * Generate AI response using Llama 3.3 on Workers AI
  */
 export async function generateAIResponse(
-  ai: Ai,
+  ai: any, // Cloudflare AI binding instance
   userMessage: string,
   conversationHistory: ChatMessage[]
 ): Promise<string> {
@@ -101,7 +100,7 @@ export async function generateAIResponse(
  * Parse task from natural language using AI
  */
 export async function parseTaskFromText(
-  ai: Ai,
+  ai: any, // Cloudflare AI binding instance
   userMessage: string,
   conversationHistory: ChatMessage[]
 ): Promise<Task | null> {
@@ -208,7 +207,7 @@ User request: ${userMessage}`;
  * Generate helpful response about tasks
  */
 export async function generateTaskGuidance(
-  ai: Ai,
+  ai: any, // Cloudflare AI binding instance
   question: string,
   tasks: Task[]
 ): Promise<string> {
