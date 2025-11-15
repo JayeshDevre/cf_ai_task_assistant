@@ -1,7 +1,9 @@
 import { Ai } from '@cloudflare/ai';
-import { TaskState } from './durable-objects/TaskState';
 import { generateAIResponse, parseTaskFromText } from './ai-handler';
 import type { WebSocketMessage, ChatMessage } from './types';
+
+// Export TaskState for Durable Objects
+export { TaskState } from './durable-objects/TaskState';
 
 export interface Env {
   AI: Ai;
