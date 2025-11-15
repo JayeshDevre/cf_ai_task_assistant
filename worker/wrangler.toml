@@ -8,9 +8,8 @@ binding = "AI"
 [[durable_objects.bindings]]
 name = "TASK_STATE"
 class_name = "TaskState"
-# script_name removed for local dev - will be set automatically on deploy
 
-[durable_objects.migrations]
+[[migrations]]
 tag = "v1"
 new_classes = ["TaskState"]
 
