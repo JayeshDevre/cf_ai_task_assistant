@@ -62,16 +62,34 @@ export async function generateAIResponse(
       temperature: 0.7,
     });
 
-    // Extract text from response
+    // Extract text from response - handle various response formats
     if (response && typeof response === 'object') {
+      // Try common response fields
       if ('response' in response && typeof response.response === 'string') {
         return response.response;
       }
       if ('description' in response && typeof response.description === 'string') {
         return response.description;
       }
+      if ('text' in response && typeof response.text === 'string') {
+        return response.text;
+      }
+      if ('content' in response && typeof response.content === 'string') {
+        return response.content;
+      }
+      // If response has a single string value, return it
+      const values = Object.values(response);
+      if (values.length === 1 && typeof values[0] === 'string') {
+        return values[0];
+      }
+    }
+    
+    // If response is already a string, return it
+    if (typeof response === 'string') {
+      return response;
     }
 
+    // Fallback: stringify the response
     return JSON.stringify(response);
   } catch (error) {
     console.error('AI generation error:', error);
@@ -137,12 +155,21 @@ User request: ${userMessage}`;
       responseText = response;
     }
 
-    // Try to extract JSON from response
+    // Try to extract JSON from response - handle code blocks and extra text
+    // Remove markdown code blocks if present
+    responseText = responseText.replace(/```json\n?/g, '').replace(/```\n?/g, '').trim();
+    
+    // Try to find JSON object (handle nested objects)
     const jsonMatch = responseText.match(/\{[\s\S]*\}/);
     if (jsonMatch) {
       try {
         const parsed = JSON.parse(jsonMatch[0]);
         if (parsed.error) {
+          return null;
+        }
+        
+        // Validate that we have at least a title or steps
+        if (!parsed.title && (!parsed.steps || parsed.steps.length === 0)) {
           return null;
         }
         
@@ -166,6 +193,7 @@ User request: ${userMessage}`;
         };
       } catch (e) {
         console.error('Failed to parse task JSON:', e);
+        console.error('Response text:', responseText);
       }
     }
 
