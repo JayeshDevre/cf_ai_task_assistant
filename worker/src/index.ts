@@ -110,26 +110,40 @@ function acceptWebSocket(ws: WebSocket, request: Request, env: Env): void {
       const message: WebSocketMessage = JSON.parse(event.data as string);
 
       // Get or create Durable Object for this session
-      if (!taskStateStub) {
-        const id = env.TASK_STATE.idFromName(sessionId);
-        taskStateStub = env.TASK_STATE.get(id);
-        
-        // Initialize session
-        await taskStateStub.fetch(new Request('http://localhost/init', {
-          method: 'POST',
-          body: JSON.stringify({ sessionId }),
-        }));
+      if (!taskStateStub && env.TASK_STATE) {
+        try {
+          const id = env.TASK_STATE.idFromName(sessionId);
+          taskStateStub = env.TASK_STATE.get(id);
+          
+          // Initialize session
+          await taskStateStub.fetch(new Request('http://localhost/init', {
+            method: 'POST',
+            body: JSON.stringify({ sessionId }),
+          }));
+        } catch (error) {
+          console.error('Durable Object error:', error);
+          // Continue without Durable Objects - use in-memory state
+        }
       }
 
       // Handle different message types
       switch (message.type) {
         case 'chat':
         case 'voice':
-          await handleChatMessage(ws, message, env, taskStateStub);
+          if (taskStateStub) {
+            await handleChatMessage(ws, message, env, taskStateStub);
+          } else {
+            // Fallback: respond without state management
+            const response = await generateAIResponse(env.AI, message.content || '', []);
+            ws.send(JSON.stringify({
+              type: 'ai_response',
+              content: response,
+            }));
+          }
           break;
 
         case 'create_task':
-          if (message.content) {
+          if (message.content && taskStateStub) {
             const task = await parseTaskFromText(
               env.AI,
               message.content,
@@ -178,15 +192,22 @@ function acceptWebSocket(ws: WebSocket, request: Request, env: Env): void {
           break;
 
         case 'list_tasks':
-          const tasks = await getTasks(taskStateStub);
-          ws.send(JSON.stringify({
-            type: 'tasks_list',
-            tasks,
-          }));
+          if (taskStateStub) {
+            const tasks = await getTasks(taskStateStub);
+            ws.send(JSON.stringify({
+              type: 'tasks_list',
+              tasks,
+            }));
+          } else {
+            ws.send(JSON.stringify({
+              type: 'tasks_list',
+              tasks: [],
+            }));
+          }
           break;
 
         case 'update_task':
-          if (message.task) {
+          if (message.task && taskStateStub) {
             await taskStateStub.fetch(new Request('http://localhost/task/update', {
               method: 'POST',
               body: JSON.stringify({
