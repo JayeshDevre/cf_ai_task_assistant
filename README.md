@@ -259,9 +259,29 @@ const model = '@cf/meta/llama-3.3-70b-instruct'; // or your preferred model
 
 ## 🧪 Testing
 
+See [TESTING.md](TESTING.md) for comprehensive testing instructions.
+
+### Quick Test
+
+1. **Start Worker**: `cd worker && npm run dev`
+2. **Start Frontend**: `cd pages && npm run dev` (in another terminal)
+3. **Open Browser**: `http://localhost:3000`
+4. **Test Chat**: Type "Create a task to prepare for a meeting"
+5. **Test Voice**: Click microphone button and speak a task request
+
+### Test Worker Endpoints
+
+```bash
+# Test root endpoint
+curl http://localhost:8787/
+
+# Test health
+curl http://localhost:8787/health
+```
+
 ### Test WebSocket Connection
 
-1. Open browser console
+1. Open browser console (F12)
 2. Check for "WebSocket connected" message
 3. Connection status indicator shows in top-right corner
 
