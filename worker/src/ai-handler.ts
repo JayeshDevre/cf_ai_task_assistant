@@ -92,6 +92,18 @@ export async function generateAIResponse(
     return JSON.stringify(response);
   } catch (error) {
     console.error('AI generation error:', error);
+    console.error('Error details:', {
+      message: error instanceof Error ? error.message : String(error),
+      stack: error instanceof Error ? error.stack : undefined,
+    });
+    
+    // Provide helpful error message
+    if (error instanceof Error) {
+      if (error.message.includes('binding') || error.message.includes('AI')) {
+        throw new Error('AI binding not available. Please deploy the worker first: npm run deploy');
+      }
+    }
+    
     throw new Error(`Failed to generate AI response: ${error instanceof Error ? error.message : 'Unknown error'}`);
   }
 }

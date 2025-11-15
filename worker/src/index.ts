@@ -134,11 +134,22 @@ function acceptWebSocket(ws: WebSocket, request: Request, env: Env): void {
             await handleChatMessage(ws, message, env, taskStateStub);
           } else {
             // Fallback: respond without state management
-            const response = await generateAIResponse(env.AI, message.content || '', []);
-            ws.send(JSON.stringify({
-              type: 'ai_response',
-              content: response,
-            }));
+            try {
+              if (!env.AI) {
+                throw new Error('AI binding not available. Deploy the worker first: npm run deploy');
+              }
+              const response = await generateAIResponse(env.AI, message.content || '', []);
+              ws.send(JSON.stringify({
+                type: 'ai_response',
+                content: response,
+              }));
+            } catch (error) {
+              console.error('AI response error:', error);
+              ws.send(JSON.stringify({
+                type: 'ai_response',
+                content: `Error: ${error instanceof Error ? error.message : 'AI service unavailable. Please deploy the worker first with: npm run deploy'}`,
+              }));
+            }
           }
           break;
 
@@ -262,6 +273,15 @@ async function handleChatMessage(
 ) {
   if (!message.content) return;
 
+  // Check if AI is available
+  if (!env.AI) {
+    ws.send(JSON.stringify({
+      type: 'ai_response',
+      content: 'AI service not available. Please deploy the worker first: cd worker && npm run deploy',
+    }));
+    return;
+  }
+
   // Add user message to state
   await taskStateStub.fetch(new Request('http://localhost/message', {
     method: 'POST',
@@ -322,18 +342,26 @@ async function handleChatMessage(
     }
   } else {
     // Regular conversation
-    const response = await generateAIResponse(
-      env.AI,
-      message.content!,
-      await getMessages(taskStateStub)
-    );
+    try {
+      const response = await generateAIResponse(
+        env.AI,
+        message.content!,
+        await getMessages(taskStateStub)
+      );
 
-    await addAIMessage(taskStateStub, response);
+      await addAIMessage(taskStateStub, response);
 
-    ws.send(JSON.stringify({
-      type: 'ai_response',
-      content: response,
-    }));
+      ws.send(JSON.stringify({
+        type: 'ai_response',
+        content: response,
+      }));
+    } catch (error) {
+      console.error('AI generation error in handleChatMessage:', error);
+      ws.send(JSON.stringify({
+        type: 'ai_response',
+        content: `Error: ${error instanceof Error ? error.message : 'Failed to generate response. AI service may not be available. Try deploying: npm run deploy'}`,
+      }));
+    }
   }
 }
 
