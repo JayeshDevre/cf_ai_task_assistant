@@ -37,12 +37,40 @@ export default {
       });
     }
 
+    // Root path - provide info about the service
+    if (url.pathname === '/') {
+      return new Response(JSON.stringify({
+        service: 'CF AI Task Assistant',
+        version: '1.0.0',
+        endpoints: {
+          websocket: 'Connect via WebSocket for chat and task management',
+          health: '/health',
+          api: {
+            tasks: '/api/tasks?sessionId=<id>',
+            messages: '/api/messages?sessionId=<id>'
+          }
+        },
+        note: 'This worker handles WebSocket connections for real-time AI task assistance'
+      }), {
+        headers: {
+          'Content-Type': 'application/json',
+          'Access-Control-Allow-Origin': '*',
+        },
+      });
+    }
+
     // API routes
     if (url.pathname.startsWith('/api/')) {
       return handleAPI(request, env, url);
     }
 
-    return new Response('Not Found', { status: 404 });
+    return new Response(JSON.stringify({ error: 'Not Found', path: url.pathname }), {
+      status: 404,
+      headers: {
+        'Content-Type': 'application/json',
+        'Access-Control-Allow-Origin': '*',
+      },
+    });
   },
 };
 
