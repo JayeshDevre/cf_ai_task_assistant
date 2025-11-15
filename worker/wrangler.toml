@@ -11,8 +11,6 @@ class_name = "TaskState"
 
 [[migrations]]
 tag = "v1"
-new_classes = ["TaskState"]
+new_sqlite_classes = ["TaskState"]
 
-[env.development]
-name = "cf-ai-task-assistant-dev"
 
