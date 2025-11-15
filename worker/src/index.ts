@@ -36,6 +36,11 @@ export default {
       });
     }
 
+    // Test AI endpoint
+    if (url.pathname === '/test-ai') {
+      return testAI(env);
+    }
+
     // Root path - provide info about the service
     if (url.pathname === '/') {
       return new Response(JSON.stringify({
@@ -275,12 +280,15 @@ async function handleChatMessage(
 
   // Check if AI is available
   if (!env.AI) {
+    console.error('AI binding is not available - worker needs to be deployed');
     ws.send(JSON.stringify({
       type: 'ai_response',
-      content: 'AI service not available. Please deploy the worker first: cd worker && npm run deploy',
+      content: '⚠️ AI service not available. The worker needs to be deployed to Cloudflare first.\n\nTo fix this:\n1. Stop the worker (Ctrl+C)\n2. Run: cd worker && npm run deploy\n3. Restart: npm run dev\n\nThis is required because Workers AI only works after deployment.',
     }));
     return;
   }
+
+  console.log('Processing chat message with AI:', message.content.substring(0, 50));
 
   // Add user message to state
   await taskStateStub.fetch(new Request('http://localhost/message', {
@@ -413,5 +421,42 @@ async function addAIMessage(taskStateStub: DurableObjectStub, content: string) {
     method: 'POST',
     body: JSON.stringify({ content }),
   }));
+}
+
+async function testAI(env: Env): Promise<Response> {
+  try {
+    if (!env.AI) {
+      return new Response(JSON.stringify({
+        error: 'AI binding not available',
+        message: 'Please deploy the worker first: npm run deploy',
+        deployed: false,
+      }), {
+        status: 503,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    }
+
+    // Test AI with a simple prompt
+    const testResponse = await generateAIResponse(env.AI, 'Say hello in one sentence', []);
+    
+    return new Response(JSON.stringify({
+      success: true,
+      aiAvailable: true,
+      testResponse: testResponse.substring(0, 100),
+      message: 'AI is working!',
+    }), {
+      headers: { 'Content-Type': 'application/json' },
+    });
+  } catch (error) {
+    return new Response(JSON.stringify({
+      error: 'AI test failed',
+      message: error instanceof Error ? error.message : 'Unknown error',
+      deployed: true,
+      aiAvailable: false,
+    }), {
+      status: 500,
+      headers: { 'Content-Type': 'application/json' },
+    });
+  }
 }
 
