@@ -107,6 +107,9 @@ async function handleWebSocket(request: Request, env: Env): Promise<Response> {
 
 function acceptWebSocket(ws: WebSocket, request: Request, env: Env): void {
   try {
+    // Accept the WebSocket connection first
+    ws.accept();
+    
     let sessionId = `session_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
     let taskStateStub: DurableObjectStub | null = null;
     
