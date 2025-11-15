@@ -74,26 +74,38 @@ export default {
 };
 
 async function handleWebSocket(request: Request, env: Env): Promise<Response> {
-  const pair = new WebSocketPair();
-  const [client, server] = Object.values(pair);
+  try {
+    const pair = new WebSocketPair();
+    const [client, server] = Object.values(pair);
 
-  // Accept the WebSocket connection
-  acceptWebSocket(server, request, env);
+    // Accept the WebSocket connection
+    acceptWebSocket(server, request, env);
 
-  return new Response(null, {
-    status: 101,
-    webSocket: client,
-    headers: {
-      'Access-Control-Allow-Origin': '*',
-    },
-  });
+    return new Response(null, {
+      status: 101,
+      webSocket: client,
+      headers: {
+        'Access-Control-Allow-Origin': '*',
+      },
+    });
+  } catch (error) {
+    console.error('WebSocket upgrade error:', error);
+    return new Response(JSON.stringify({ 
+      error: 'WebSocket upgrade failed', 
+      message: error instanceof Error ? error.message : 'Unknown error' 
+    }), {
+      status: 500,
+      headers: { 'Content-Type': 'application/json' },
+    });
+  }
 }
 
 function acceptWebSocket(ws: WebSocket, request: Request, env: Env): void {
-  let sessionId = `session_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
-  let taskStateStub: DurableObjectStub | null = null;
-
-  ws.addEventListener('message', async (event) => {
+  try {
+    let sessionId = `session_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
+    let taskStateStub: DurableObjectStub | null = null;
+    
+    ws.addEventListener('message', async (event) => {
     try {
       const message: WebSocketMessage = JSON.parse(event.data as string);
 
@@ -194,15 +206,31 @@ function acceptWebSocket(ws: WebSocket, request: Request, env: Env): void {
     }
   });
 
-  ws.addEventListener('close', () => {
-    console.log('WebSocket closed for session:', sessionId);
-  });
+    ws.addEventListener('close', () => {
+      console.log('WebSocket closed for session:', sessionId);
+    });
 
-  // Send welcome message
-  ws.send(JSON.stringify({
-    type: 'ai_response',
-    content: 'Hello! I\'m your task automation assistant. I can help you create and manage workflows. Try saying "Create a task to prepare for a meeting" or ask me anything!',
-  }));
+    ws.addEventListener('error', (error) => {
+      console.error('WebSocket error for session:', sessionId, error);
+    });
+
+    // Send welcome message
+    try {
+      ws.send(JSON.stringify({
+        type: 'ai_response',
+        content: 'Hello! I\'m your task automation assistant. I can help you create and manage workflows. Try saying "Create a task to prepare for a meeting" or ask me anything!',
+      }));
+    } catch (error) {
+      console.error('Failed to send welcome message:', error);
+    }
+  } catch (error) {
+    console.error('Error in acceptWebSocket:', error);
+    try {
+      ws.close(1011, 'Internal error');
+    } catch (e) {
+      // Ignore close errors
+    }
+  }
 }
 
 async function handleChatMessage(
