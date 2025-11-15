@@ -4,8 +4,8 @@
   "description": "Cloudflare Worker for AI Task Assistant",
   "main": "src/index.ts",
   "scripts": {
-    "dev": "wrangler dev --remote",
-    "dev:local": "wrangler dev",
+    "dev": "wrangler dev",
+    "dev:remote": "wrangler dev --remote",
     "deploy": "wrangler deploy",
     "typecheck": "tsc --noEmit"
   },
